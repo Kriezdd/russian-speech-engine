@@ -104,16 +104,22 @@ def predict(x, model):
     return str(model['words'][np.argmax(scores)])
 
 
-def load_model():
-    with np.load(ROOT/'trained.npz',allow_pickle=False) as archive:
+def load_model(path=ROOT/'trained.npz'):
+    with np.load(path,allow_pickle=False) as archive:
         return dict(archive)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('wav', type=Path)
+    parser.add_argument('--single', action='store_true', help='original one-word classifier')
+    parser.add_argument('--model', type=Path, default=ROOT/'trained.npz')
     args = parser.parse_args()
     start = perf_counter()
     samples, duration = read_audio(args.wav)
-    print(predict(features(samples), load_model()))
+    from sequence import recognize_sequence
+    model = load_model(args.model)
+    print(predict(features(samples), model) if args.single else recognize_sequence(samples, model))
     print(f'RTF={(perf_counter()-start)/duration:.3f}')
+
+

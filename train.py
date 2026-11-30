@@ -1,4 +1,6 @@
 """Segmental Viterbi training from equally spaced initial state assignments."""
+import argparse
+from pathlib import Path
 import json
 import os
 import tempfile
@@ -45,11 +47,22 @@ def verified_features(row):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--example', nargs=2, action='append', default=[], metavar=('WORD','WAV'),
+                        help='add a recording of a complete isolated word (repeatable)')
+    parser.add_argument('--output', type=Path, default=ROOT/'trained.npz')
+    args = parser.parse_args()
     train = [r for r in checked_rows() if r['split']=='train']
-    words = sorted({r['label'] for r in train})
-    models = [fit_word([verified_features(r) for r in train if r['label']==w]) for w in words]
+    groups = {}
+    for row in train:
+        groups.setdefault(row['label'], []).append(verified_features(row))
+    for word,path in args.example:
+        groups.setdefault(word, []).append(features(read_audio(path)[0]))
+    words = sorted(groups)
+    models = [fit_word(groups[w]) for w in words]
     mean,var,stay = map(np.array,zip(*models))
-    with tempfile.NamedTemporaryFile(dir=ROOT,suffix='.npz',delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(dir=args.output.resolve().parent,suffix='.npz',delete=False) as tmp:
         np.savez(tmp,words=words,mean=mean,var=var,stay=stay,train_ids=[r['id'] for r in train])
-    os.replace(tmp.name, ROOT/'trained.npz')
-    print(f'Trained {len(words)} word HMMs on {len(train)} recordings')
+    os.replace(tmp.name, args.output)
+    print(f'Trained {len(words)} word HMMs on {len(train)+len(args.example)} recordings')
+
